@@ -1,3 +1,5 @@
+import { jpegToPdf } from './pdf.js'
+
 const $ = id => document.getElementById(id)
 const canvas = $('canvas')
 const ctx = canvas.getContext('2d')
@@ -8,6 +10,10 @@ const LABEL = '"D-DIN Condensed", "Arial Narrow", sans-serif'
 const YEAR = 'Arial, Helvetica, sans-serif'
 const MARGIN = 110
 const INNER = canvas.width - 2 * MARGIN
+const PDF_PAGES = {
+  a4: { pageWidth: 595.28, pageHeight: 841.89, margin: 28.35 },
+  '4x6': { pageWidth: 288, pageHeight: 432, margin: 0 },
+}
 
 let movie
 let picture
@@ -18,6 +24,7 @@ async function run(message, task) {
   const id = ++latest
   const isCurrent = () => id === latest
   $('status').textContent = message
+  $('exports').disabled = true
   let result = ''
   try {
     await task(isCurrent)
@@ -26,6 +33,7 @@ async function run(message, task) {
   }
   if (!isCurrent()) return
   $('status').textContent = result
+  $('exports').disabled = false
 }
 
 async function api(path) {
@@ -202,4 +210,31 @@ function drawRow(label, values, y) {
   ctx.fillStyle = '#2b2927'
   ctx.fillText(value, x, y)
   return y + 95
+}
+
+const toBlob = type =>
+  new Promise((resolve, reject) =>
+    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('The export failed. Try again.'))), type, 0.95),
+  )
+
+$('exports').onclick = event => {
+  const format = event.target.dataset.format
+  if (!format) return
+  const name = `${movie.title} ${movie.year}`.trim().replace(/[\\/:*?"<>|]/g, '')
+  run('Preparing your file…', async () => {
+    if (format === 'png' || format === 'jpg') {
+      return download(await toBlob(format === 'png' ? 'image/png' : 'image/jpeg'), `${name}.${format}`)
+    }
+    const jpeg = new Uint8Array(await (await toBlob('image/jpeg')).arrayBuffer())
+    const pdf = jpegToPdf(jpeg, { pxWidth: canvas.width, pxHeight: canvas.height, ...PDF_PAGES[format] })
+    download(pdf, `${name} ${format}.pdf`)
+  })
+}
+
+function download(blob, filename) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = filename
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
 }
