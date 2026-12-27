@@ -42,6 +42,21 @@ async function search(q) {
   return results.map(m => ({ id: m.id, title: m.title, year: year(m), poster: m.poster_path }))
 }
 
+async function movie(id) {
+  const m = await tmdb(`/movie/${id}`, { append_to_response: 'credits,images', include_image_language: 'null' })
+  const crew = job => m.credits.crew.filter(p => p.job === job).map(p => p.name)
+  const stills = m.images.backdrops.slice(0, 20).map(i => i.file_path)
+  return {
+    title: m.title,
+    year: year(m),
+    runtime: m.runtime,
+    directors: crew('Director'),
+    producers: crew('Producer'),
+    cast: m.credits.cast.slice(0, 3).map(p => p.name),
+    stills: stills.length ? stills : [m.backdrop_path ?? m.poster_path].filter(Boolean),
+  }
+}
+
 async function handle(req, res) {
   const send = (status, type, body, cache = 'no-cache') =>
     res.writeHead(status, { 'Content-Type': type, 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff' }).end(body)
@@ -56,6 +71,8 @@ async function handle(req, res) {
     if (path === '/api/search') {
       return json(200, await search(new URLSearchParams(query).get('q') ?? ''), 'public, max-age=3600')
     }
+    const id = path.match(/^\/api\/movie\/(\d{1,10})$/)?.[1]
+    if (id) return json(200, await movie(id), 'public, max-age=3600')
     throw new HttpError(404, 'Not found.')
   } catch (error) {
     if (!error.status) console.error(error)
