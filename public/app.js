@@ -118,6 +118,8 @@ function openMovie(id) {
     canvas.ariaLabel = `Poster for ${movie.title} ${movie.year}`
     draw()
     show('poster')
+    $('poster').scrollIntoView()
+    $('stills').scrollTo(0, 0)
     if (!movie.stills.length) throw new Error('No picture is available for this movie.')
     await useStill(movie.stills[0], isCurrent)
   })
