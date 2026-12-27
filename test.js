@@ -2,6 +2,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { server } from './server.js'
+import { jpegToPdf } from './public/pdf.js'
 
 process.env.TMDB_API_KEY = 'secret-test-key'
 const realFetch = globalThis.fetch
@@ -83,4 +84,18 @@ test('TMDB failures become clear, uncached errors without the key', async () => 
     assert.equal(res.cache, 'no-cache')
     assert.ok(res.body.error && !res.body.error.includes('secret'))
   }
+})
+
+test('pdf has the page size, valid offsets and the untouched jpeg', async () => {
+  const jpeg = Uint8Array.from({ length: 256 }, (_, i) => i)
+  const blob = jpegToPdf(jpeg, { pxWidth: 2000, pxHeight: 3000, pageWidth: 595.28, pageHeight: 841.89, margin: 28.35 })
+  const pdf = Buffer.from(await blob.arrayBuffer())
+  const str = pdf.toString('latin1')
+  assert.match(str, /MediaBox \[0 0 595\.28 841\.89\]/)
+  assert.ok(pdf.includes(jpeg))
+  const xref = Number(str.match(/startxref\n(\d+)/)[1])
+  assert.ok(str.startsWith('xref', xref))
+  const offsets = [...str.slice(xref).matchAll(/(\d{10}) 00000 n/g)].map(m => Number(m[1]))
+  assert.equal(offsets.length, 5)
+  offsets.forEach((offset, i) => assert.ok(str.startsWith(`${i + 1} 0 obj`, offset)))
 })
